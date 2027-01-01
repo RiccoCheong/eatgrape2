@@ -1,0 +1,1208 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>跨年吃12粒幸運葡萄 | Lucky Grapes AR</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Noto Sans TC & Fredoka -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --gold: #FCD34D;
+            --grape-light: #A3E635;
+            --grape-main: #4ADE80;
+            --grape-dark: #15803D;
+        }
+
+        body {
+            font-family: 'Noto Sans TC', 'Fredoka', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #090d1a;
+            touch-action: none; /* 防止手機下拉重整與縮放 */
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .font-display {
+            font-family: 'Fredoka', 'Noto Sans TC', sans-serif;
+        }
+
+        /* 玻璃擬態卡片 */
+        .glass-card {
+            background: rgba(15, 23, 42, 0.58);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        }
+
+        .glass-pill {
+            background: rgba(15, 23, 42, 0.55);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        /* 漂浮動畫 */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px) rotate(-2deg); }
+            50% { transform: translateY(-10px) rotate(2deg); }
+        }
+        .animate-float {
+            animation: float 3.2s ease-in-out infinite;
+        }
+
+        /* 按鈕光澤效果 */
+        .btn-glow {
+            background: linear-gradient(135deg, #4ADE80 0%, #16A34A 100%);
+            box-shadow: 0 10px 28px rgba(74, 222, 128, 0.4), inset 0 2px 1px rgba(255, 255, 255, 0.45);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .btn-glow:active {
+            transform: scale(0.95);
+            box-shadow: 0 4px 14px rgba(74, 222, 128, 0.3);
+        }
+
+        .btn-gold {
+            background: linear-gradient(135deg, #FDE047 0%, #F59E0B 100%);
+            box-shadow: 0 10px 28px rgba(245, 158, 11, 0.4), inset 0 2px 1px rgba(255, 255, 255, 0.55);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .btn-gold:active {
+            transform: scale(0.95);
+        }
+
+        /* 吃葡萄時的進度槽彈跳動畫 */
+        @keyframes popIn {
+            0% { transform: scale(0.5); opacity: 0; }
+            60% { transform: scale(1.3); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .grape-dot-filled {
+            animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+            background: radial-gradient(circle at 35% 30%, #bef264, #22c55e 65%, #15803d);
+            box-shadow: 0 0 10px rgba(74, 222, 128, 0.8);
+            border-color: #d9f99d !important;
+        }
+
+        /* 螢幕微震 */
+        @keyframes shake {
+            0%, 100% { transform: translate(0, 0); }
+            25% { transform: translate(-4px, 3px); }
+            50% { transform: translate(4px, -3px); }
+            75% { transform: translate(-3px, -2px); }
+        }
+        .shake {
+            animation: shake 0.2s ease-in-out;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 隱藏的 video 元素 */
+        #webcam {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            opacity: 0;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-[100dvh] bg-[#090d1a] text-white overflow-hidden">
+
+    <!-- 鏡頭影像來源（不直接顯示，由 Canvas 鏡像繪製） -->
+    <video id="webcam" playsinline autoplay muted></video>
+
+    <!-- 全螢幕互動 Canvas -->
+    <div id="gameContainer" class="relative w-full h-full">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- 遊戲中 HUD (頂部計數與進度) -->
+        <div id="hud" class="hidden absolute top-0 left-0 right-0 z-20 p-3 pt-safe flex flex-col items-center gap-2 pointer-events-none">
+            <div class="w-full max-w-md flex items-center justify-between gap-2">
+                <!-- 左側：已吃數量 -->
+                <div class="glass-pill rounded-full px-3.5 py-1.5 flex items-center gap-1.5 shadow-lg whitespace-nowrap shrink-0">
+                    <span class="text-lg leading-none">🍇</span>
+                    <div class="font-display font-bold text-lg tracking-wide">
+                        <span id="eatenCount" class="text-lime-300">0</span>
+                        <span class="text-white/50 text-sm">/ 12</span>
+                    </div>
+                </div>
+
+                <!-- 右側：時間、音效開關與全螢幕按鈕 -->
+                <div class="flex items-center gap-1.5 pointer-events-auto shrink-0">
+                    <div class="glass-pill rounded-full px-3 py-1.5 font-display text-sm font-bold text-amber-200 whitespace-nowrap">
+                        <span id="timerText">0.0s</span>
+                    </div>
+                    <button id="soundToggle" class="glass-pill w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition cursor-pointer shrink-0" aria-label="切換音效">
+                        <span id="soundIcon" class="text-sm">🔊</span>
+                    </button>
+                    <button id="fullscreenToggle" class="glass-pill w-8 h-8 rounded-full flex items-center justify-center active:scale-90 transition cursor-pointer shrink-0" aria-label="切換全螢幕">
+                        <span id="fullscreenIcon" class="text-xs">⛶</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 12 顆幸運葡萄進度槽 -->
+            <div id="grapeProgressRow" class="glass-pill rounded-full px-3 py-1.5 flex items-center gap-1.5 shadow-md">
+                <!-- JS 動態生成 12 個圓點 -->
+            </div>
+
+            <!-- 中間：即時提示膠囊 (移到第三行，不跟按鈕擠在一起) -->
+            <div id="mouthStatusPill" class="glass-pill rounded-full px-3.5 py-1 text-xs font-bold tracking-wider flex items-center gap-1.5 transition-all duration-150 whitespace-nowrap">
+                <span id="mouthStatusDot" class="w-2 h-2 rounded-full bg-amber-300 shrink-0"></span>
+                <span id="mouthStatusText" class="text-amber-100">準備中...</span>
+            </div>
+        </div>
+
+        <!-- 遊戲中底部提示 (僅在手動觸控模式或剛開始時顯示) -->
+        <div id="bottomHint" class="hidden absolute bottom-6 left-0 right-0 z-20 flex justify-center pointer-events-none px-4">
+            <div class="glass-pill rounded-full px-5 py-2 text-sm font-medium text-white/90 shadow-lg flex items-center gap-2">
+                <span id="bottomHintText">張大嘴巴接住飛來的綠色葡萄！</span>
+            </div>
+        </div>
+
+        <!-- 開始畫面 Overlay -->
+        <div id="startScreen" class="absolute inset-0 z-30 flex flex-col items-center justify-center p-5 bg-gradient-to-b from-[#0f172a]/85 via-[#090d1a]/75 to-[#064e3b]/80">
+            <!-- 開始畫面右上角全螢幕按鈕 -->
+            <button id="startFullscreenBtn" class="absolute top-4 right-4 glass-pill w-10 h-10 rounded-full flex items-center justify-center text-white/90 active:scale-90 transition cursor-pointer" aria-label="切換全螢幕">
+                <span class="text-base fullscreen-icon-sync">⛶</span>
+            </button>
+            <div class="glass-card w-full max-w-sm rounded-[2rem] p-7 flex flex-col items-center text-center relative overflow-hidden">
+                <!-- 裝飾光暈 -->
+                <div class="absolute -top-16 -right-16 w-40 h-40 bg-lime-400/20 rounded-full blur-3xl pointer-events-none"></div>
+                <div class="absolute -bottom-16 -left-16 w-40 h-40 bg-amber-400/20 rounded-full blur-3xl pointer-events-none"></div>
+
+                <!-- 可愛 SVG 葡萄圖示 -->
+                <div class="animate-float mb-3">
+                    <svg width="84" height="84" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M50 22C50 14 58 8 68 8" stroke="#854d0e" stroke-width="5" stroke-linecap="round"/>
+                        <path d="M52 16C42 10 34 15 32 23C40 24 47 21 52 16Z" fill="#4ADE80"/>
+                        <!-- 葡萄串 -->
+                        <circle cx="38" cy="36" r="12" fill="url(#g1)"/>
+                        <circle cx="62" cy="36" r="12" fill="url(#g1)"/>
+                        <circle cx="50" cy="38" r="12" fill="url(#g2)"/>
+                        <circle cx="34" cy="54" r="12" fill="url(#g2)"/>
+                        <circle cx="66" cy="54" r="12" fill="url(#g2)"/>
+                        <circle cx="50" cy="56" r="12" fill="url(#g1)"/>
+                        <circle cx="42" cy="72" r="11" fill="url(#g1)"/>
+                        <circle cx="58" cy="72" r="11" fill="url(#g1)"/>
+                        <circle cx="50" cy="85" r="10" fill="url(#g2)"/>
+                        <!-- 反光點 -->
+                        <circle cx="46" cy="33" r="3" fill="white" fill-opacity="0.7"/>
+                        <circle cx="46" cy="51" r="3" fill="white" fill-opacity="0.7"/>
+                        <circle cx="38" cy="68" r="2.5" fill="white" fill-opacity="0.6"/>
+                        <defs>
+                            <radialGradient id="g1" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(34 32) rotate(45) scale(18)">
+                                <stop stop-color="#D9F99D"/>
+                                <stop offset="0.5" stop-color="#4ADE80"/>
+                                <stop offset="1" stop-color="#15803D"/>
+                            </radialGradient>
+                            <radialGradient id="g2" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(46 34) rotate(45) scale(18)">
+                                <stop stop-color="#BEF264"/>
+                                <stop offset="0.55" stop-color="#22C55E"/>
+                                <stop offset="1" stop-color="#14532D"/>
+                            </radialGradient>
+                        </defs>
+                    </svg>
+                </div>
+
+                <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/30 text-amber-200 text-xs font-bold mb-2">
+                    <span>✨</span> 2027 跨年脫單儀式 <span>✨</span>
+                </div>
+
+                <h1 class="text-3xl font-black tracking-tight text-white mb-2">
+                    吃 <span class="text-lime-300 font-display text-4xl">12</span> 粒幸運葡萄
+                </h1>
+                <p class="text-sm text-slate-200/85 leading-relaxed mb-6">
+                    對準手機前鏡頭，當綠色葡萄飛過來時<br>
+                    <span class="text-amber-300 font-bold">張大嘴巴</span> 把它們通通吃掉！<br>
+                    吃滿 12 粒即可解鎖你的新年脫單祝福 💘
+                </p>
+
+                <!-- 開始按鈕 (AR 模式) -->
+                <button id="startArBtn" class="btn-glow w-full py-4 rounded-2xl font-bold text-lg text-slate-950 flex items-center justify-center gap-2 mb-3 cursor-pointer">
+                    <span>📸</span>
+                    <span id="startArBtnText">開啟鏡頭開始挑戰</span>
+                </button>
+
+                <!-- 備援按鈕 (觸控試玩模式) -->
+                <button id="startTouchBtn" class="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-sm font-medium text-slate-200 transition active:scale-95 cursor-pointer">
+                    沒有鏡頭？改用觸控模式試玩
+                </button>
+
+                <!-- 隱私安心說明 -->
+                <p class="mt-4 text-[11px] text-slate-400 flex items-center justify-center gap-1">
+                    <span>🔒</span> 影像僅在手機本地端即時運算，不會上傳或儲存
+                </p>
+            </div>
+        </div>
+
+        <!-- 載入中 Overlay -->
+        <div id="loadingOverlay" class="hidden absolute inset-0 z-40 flex flex-col items-center justify-center p-6 bg-[#090d1a]/90 backdrop-blur-md">
+            <div class="w-16 h-16 border-4 border-lime-400/25 border-t-lime-400 rounded-full animate-spin mb-5"></div>
+            <h2 id="loadingTitle" class="text-xl font-bold text-white mb-1">正在喚醒鏡頭與 AI 臉部追蹤...</h2>
+            <p id="loadingSub" class="text-sm text-slate-300 text-center max-w-xs">首次載入可能需要幾秒鐘，請允許瀏覽器存取您的相機</p>
+        </div>
+
+        <!-- 錯誤提示卡片 (不使用 alert) -->
+        <div id="errorModal" class="hidden absolute inset-0 z-50 flex items-center justify-center p-6 bg-black/75 backdrop-blur-sm">
+            <div class="glass-card w-full max-w-xs rounded-3xl p-6 text-center">
+                <div class="text-4xl mb-3">😅</div>
+                <h3 class="text-lg font-bold text-white mb-2">無法開啟前鏡頭</h3>
+                <p id="errorText" class="text-sm text-slate-300 mb-5 leading-relaxed">
+                    請確認是否已允許相機權限，並透過 HTTPS 網址開啟。
+                </p>
+                <div class="flex flex-col gap-2">
+                    <button id="fallbackToTouchBtn" class="btn-gold w-full py-3 rounded-xl font-bold text-slate-950">
+                        改用觸控模式先玩！
+                    </button>
+                    <button id="closeErrorBtn" class="w-full py-2.5 rounded-xl bg-white/10 text-sm text-slate-200">
+                        返回首頁
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 過關結算畫面 Overlay -->
+        <div id="winScreen" class="hidden absolute inset-0 z-40 flex items-center justify-center p-5 bg-[#090d1a]/65 backdrop-blur-sm">
+            <div class="glass-card w-full max-w-sm rounded-[2rem] p-7 text-center relative overflow-hidden">
+                <div class="absolute -top-20 left-1/2 -translate-x-1/2 w-56 h-56 bg-amber-400/25 rounded-full blur-3xl pointer-events-none"></div>
+
+                <div class="text-5xl mb-2 animate-bounce">🎉</div>
+                <div class="inline-block px-3 py-1 rounded-full bg-lime-400/20 border border-lime-300/40 text-lime-200 text-xs font-bold mb-2">
+                    達成 12 / 12 幸運儀式
+                </div>
+                <h2 class="text-2xl font-black text-white mb-2">
+                    恭喜！成功脫單預備 ✨
+                </h2>
+                <p class="text-sm text-slate-200 mb-4">
+                    你只花了 <span id="finalTime" class="font-display text-xl text-amber-300 font-bold">0.0</span> 秒就吃完全部葡萄！
+                </p>
+
+                <!-- 隨機新年脫單祝福籤 -->
+                <div class="rounded-2xl bg-white/10 border border-white/15 p-4 mb-5 text-left">
+                    <div class="text-[11px] font-bold text-amber-300 tracking-widest mb-1">💌 你的新年幸運籤</div>
+                    <p id="blessingText" class="text-sm text-white/95 leading-relaxed font-medium">
+                        今年在某個不經意的轉角，會有一個笑起來很溫柔的人主動走向你。
+                    </p>
+                </div>
+
+                <button id="playAgainBtn" class="btn-gold w-full py-3.5 rounded-2xl font-bold text-lg text-slate-950 flex items-center justify-center gap-2 mb-2.5 cursor-pointer">
+                    <span>🔄</span> 再挑戰一次更快紀錄
+                </button>
+                <button id="backHomeBtn" class="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-sm font-medium text-slate-200 cursor-pointer">
+                    返回首頁
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 主邏輯腳本 (使用 ES Module 載入 MediaPipe Tasks Vision) -->
+    <script type="module">
+        import {
+            FaceLandmarker,
+            FilesetResolver
+        } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+        // ==========================================
+        // 1. 遊戲常數與狀態設定
+        // ==========================================
+        const TARGET_GRAPES = 12;
+        const MOUTH_OPEN_THRESHOLD = 0.055; // 張嘴比例門檻（相對於臉部高度）
+        const MOUTH_CLOSE_THRESHOLD = 0.032; // 閉嘴重置門檻（防作弊，讓玩家有「咀嚼感」）
+
+        const BLESSINGS = [
+            "今年在某個不經意的轉角，會有一個笑起來很溫柔的人主動走向你。",
+            "2027 年你的桃花運大爆發！記得多對喜歡的人微笑，好事很快會發生。",
+            "過去所有的等待都是為了遇見最適合的人，今年就是你的幸福兌現年！",
+            "不只脫單，還會遇見那個懂你奇怪幽默、陪你一起吃宵夜的靈魂伴侶。",
+            "今年你的魅力值拉滿！勇敢跨出一步，你暗戀的人其實也在等你的訊號。"
+        ];
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const video = document.getElementById('webcam');
+        const gameContainer = document.getElementById('gameContainer');
+
+        // UI 元素
+        const startScreen = document.getElementById('startScreen');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const hud = document.getElementById('hud');
+        const bottomHint = document.getElementById('bottomHint');
+        const bottomHintText = document.getElementById('bottomHintText');
+        const winScreen = document.getElementById('winScreen');
+        const errorModal = document.getElementById('errorModal');
+        const errorText = document.getElementById('errorText');
+
+        const eatenCountEl = document.getElementById('eatenCount');
+        const timerTextEl = document.getElementById('timerText');
+        const finalTimeEl = document.getElementById('finalTime');
+        const blessingTextEl = document.getElementById('blessingText');
+        const mouthStatusDot = document.getElementById('mouthStatusDot');
+        const mouthStatusText = document.getElementById('mouthStatusText');
+        const grapeProgressRow = document.getElementById('grapeProgressRow');
+
+        // 遊戲核心狀態
+        let gameState = 'START'; // 'START', 'PLAYING', 'WIN'
+        let playMode = 'AR';     // 'AR', 'TOUCH'
+        let faceLandmarker = null;
+        let lastVideoTime = -1;
+        let webcamRunning = false;
+        let soundEnabled = true;
+
+        let eatenCount = 0;
+        let startTime = 0;
+        let elapsedSeconds = 0;
+        let spawnTimer = 0;
+
+        // 嘴巴追蹤資訊 (座標為 Canvas 空間像素)
+        let faceDetected = false;
+        let mouthX = 0;
+        let mouthY = 0;
+        let mouthRadius = 46;
+        let isMouthOpen = false;
+        let needsCloseMouth = false; // 吃一顆後需要稍微閉嘴再張開
+        let chewCooldown = 0;
+
+        // 臉頰膨脹特效追蹤 (左右臉頰座標與膨脹幅度)
+        let leftCheek = { x: 0, y: 0 };
+        let rightCheek = { x: 0, y: 0 };
+        let faceScale = 100;
+        let cheekPuff = 0; // 目前平滑動畫用的膨脹程度 (0 ~ 12)
+        let targetCheekPuff = 0;
+
+        // 物件池
+        let grapes = [];
+        let particles = [];
+        let floatingTexts = [];
+        let confetti = [];
+        let bgStars = [];
+
+        // Web Audio API (不依賴外部音檔)
+        let audioCtx = null;
+
+        // ==========================================
+        // 2. 初始化 12 顆進度點與背景星空
+        // ==========================================
+        function initProgressDots() {
+            grapeProgressRow.innerHTML = '';
+            for (let i = 0; i < TARGET_GRAPES; i++) {
+                const dot = document.createElement('div');
+                dot.id = `dot-${i}`;
+                dot.className = 'w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full border border-white/30 bg-white/10 transition-all duration-200';
+                grapeProgressRow.appendChild(dot);
+            }
+        }
+
+        function initBgStars() {
+            bgStars = [];
+            for (let i = 0; i < 45; i++) {
+                bgStars.push({
+                    x: Math.random(),
+                    y: Math.random(),
+                    r: Math.random() * 1.8 + 0.6,
+                    alpha: Math.random() * 0.6 + 0.2,
+                    speed: Math.random() * 0.004 + 0.001
+                });
+            }
+        }
+
+        function resizeCanvas() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const width = gameContainer.clientWidth;
+            const height = gameContainer.clientHeight;
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            if (playMode === 'TOUCH' && mouthX === 0) {
+                mouthX = width / 2;
+                mouthY = height * 0.6;
+            }
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        // ==========================================
+        // 3. 合成音效 (Web Audio API)
+        // ==========================================
+        function ensureAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playEatSound(count) {
+            if (!soundEnabled) return;
+            try {
+                ensureAudio();
+                const now = audioCtx.currentTime;
+                // 清脆的「啵！」氣泡音，隨著顆數越來越高音
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                const baseFreq = 320 + count * 32;
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(baseFreq, now);
+                osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.9, now + 0.08);
+                osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.4, now + 0.14);
+
+                gain.gain.setValueAtTime(0.001, now);
+                gain.gain.linearRampToValueAtTime(0.28, now + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.18);
+            } catch (e) {
+                // 忽略音訊錯誤
+            }
+        }
+
+        function playWinSound() {
+            if (!soundEnabled) return;
+            try {
+                ensureAudio();
+                const now = audioCtx.currentTime;
+                const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
+                notes.forEach((freq, idx) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'triangle';
+                    const t = now + idx * 0.11;
+                    osc.frequency.setValueAtTime(freq, t);
+                    gain.gain.setValueAtTime(0.001, t);
+                    gain.gain.linearRampToValueAtTime(0.22, t + 0.03);
+                    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(t);
+                    osc.stop(t + 0.48);
+                });
+            } catch (e) {}
+        }
+
+        // ==========================================
+        // 4. MediaPipe 臉部追蹤初始化
+        // ==========================================
+        async function setupFaceLandmarker() {
+            if (faceLandmarker) return true;
+            const vision = await FilesetResolver.forVisionTasks(
+                "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+            );
+            faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+                baseOptions: {
+                    modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+                    delegate: "GPU"
+                },
+                runningMode: "VIDEO",
+                numFaces: 1
+            });
+            return true;
+        }
+
+        async function startCamera() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                throw new Error("此瀏覽器不支援相機存取");
+            }
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    facingMode: "user",
+                    width: { ideal: 640 },
+                    height: { ideal: 480 }
+                },
+                audio: false
+            });
+            video.srcObject = stream;
+            await new Promise((resolve) => {
+                video.onloadedmetadata = () => {
+                    video.play();
+                    resolve();
+                };
+            });
+            webcamRunning = true;
+        }
+
+        // ==========================================
+        // 5. 遊戲流程控制
+        // ==========================================
+        function resetGameData() {
+            eatenCount = 0;
+            elapsedSeconds = 0;
+            startTime = performance.now();
+            spawnTimer = 0.2;
+            grapes = [];
+            particles = [];
+            floatingTexts = [];
+            confetti = [];
+            needsCloseMouth = false;
+            chewCooldown = 0;
+            cheekPuff = 0;
+            targetCheekPuff = 0;
+
+            eatenCountEl.textContent = '0';
+            timerTextEl.textContent = '0.0s';
+            initProgressDots();
+        }
+
+        async function startARGame() {
+            ensureAudio();
+            startScreen.classList.add('hidden');
+            loadingOverlay.classList.remove('hidden');
+            playMode = 'AR';
+
+            try {
+                await Promise.all([setupFaceLandmarker(), startCamera()]);
+                loadingOverlay.classList.add('hidden');
+                hud.classList.remove('hidden');
+                bottomHint.classList.remove('hidden');
+                bottomHintText.textContent = "張大嘴巴吃掉飛來的綠色葡萄！";
+                gameState = 'PLAYING';
+                resetGameData();
+            } catch (err) {
+                loadingOverlay.classList.add('hidden');
+                if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+                    console.warn("相機權限被拒絕或目前預覽環境不支援相機：", err.message);
+                    errorText.textContent = "瀏覽器或目前預覽視窗未允許開啟相機。若要在手機測試真實 AR 臉部追蹤，請將檔案部署至 HTTPS 網址（如 Netlify / GitHub Pages）；現在您可以先用「觸控模式」試玩！";
+                } else {
+                    console.warn("相機啟動失敗：", err);
+                    errorText.textContent = "相機開啟失敗或找不到鏡頭。請確認在 HTTPS 網址開啟並允許相機權限，或者先試試「觸控模式」！";
+                }
+                errorModal.classList.remove('hidden');
+            }
+        }
+
+        function startTouchGame() {
+            ensureAudio();
+            startScreen.classList.add('hidden');
+            errorModal.classList.add('hidden');
+            winScreen.classList.add('hidden');
+            playMode = 'TOUCH';
+            faceDetected = true;
+            mouthX = gameContainer.clientWidth / 2;
+            mouthY = gameContainer.clientHeight * 0.65;
+            mouthRadius = 48;
+
+            hud.classList.remove('hidden');
+            bottomHint.classList.remove('hidden');
+            bottomHintText.textContent = "點擊飛出來的綠色葡萄把它吃掉！";
+            mouthStatusDot.className = "w-2.5 h-2.5 rounded-full bg-lime-400";
+            mouthStatusText.textContent = "觸控試玩模式";
+            mouthStatusText.className = "text-lime-200";
+
+            gameState = 'PLAYING';
+            resetGameData();
+        }
+
+        function triggerWin() {
+            gameState = 'WIN';
+            hud.classList.add('hidden');
+            bottomHint.classList.add('hidden');
+            finalTimeEl.textContent = elapsedSeconds.toFixed(1);
+            blessingTextEl.textContent = BLESSINGS[Math.floor(Math.random() * BLESSINGS.length)];
+            winScreen.classList.remove('hidden');
+            playWinSound();
+            spawnWinConfetti();
+        }
+
+        // ==========================================
+        // 6. 葡萄、粒子與慶祝紙花邏輯
+        // ==========================================
+        function spawnGrape() {
+            const w = gameContainer.clientWidth;
+            const h = gameContainer.clientHeight;
+            // 從畫面頂部或左右兩側優雅飛入
+            const edge = Math.floor(Math.random() * 3); // 0: 上, 1: 左, 2: 右
+            let x, y, vx, vy;
+            const targetX = (faceDetected ? mouthX : w * 0.5) + (Math.random() - 0.5) * (w * 0.25);
+            const targetY = (faceDetected ? mouthY : h * 0.55) + (Math.random() - 0.5) * (h * 0.16);
+
+            if (edge === 0) {
+                x = Math.random() * (w * 0.8) + w * 0.1;
+                y = -40;
+            } else if (edge === 1) {
+                x = -40;
+                y = Math.random() * (h * 0.45) + h * 0.1;
+            } else {
+                x = w + 40;
+                y = Math.random() * (h * 0.45) + h * 0.1;
+            }
+
+            const angle = Math.atan2(targetY - y, targetX - x);
+            const speed = Math.min(w, h) * (0.28 + Math.random() * 0.16);
+            vx = Math.cos(angle) * speed;
+            vy = Math.sin(angle) * speed;
+
+            grapes.push({
+                x, y, vx, vy,
+                r: Math.max(22, Math.min(w * 0.068, 30)),
+                rot: Math.random() * Math.PI * 2,
+                vrot: (Math.random() - 0.5) * 3.5,
+                wobble: Math.random() * Math.PI * 2
+            });
+        }
+
+        function eatGrapeAt(index) {
+            const g = grapes[index];
+            grapes.splice(index, 1);
+
+            eatenCount++;
+            eatenCountEl.textContent = eatenCount;
+            const dot = document.getElementById(`dot-${eatenCount - 1}`);
+            if (dot) dot.classList.add('grape-dot-filled');
+
+            // 增加臉頰膨脹目標值
+            targetCheekPuff = eatenCount;
+
+            // 震動與音效
+            playEatSound(eatenCount);
+            gameContainer.classList.remove('shake');
+            void gameContainer.offsetWidth; // trigger reflow
+            gameContainer.classList.add('shake');
+
+            // 爆汁粒子
+            for (let i = 0; i < 16; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const spd = 70 + Math.random() * 190;
+                particles.push({
+                    x: g.x,
+                    y: g.y,
+                    vx: Math.cos(angle) * spd,
+                    vy: Math.sin(angle) * spd - 40,
+                    r: 3 + Math.random() * 5,
+                    color: i % 3 === 0 ? '#FEF08A' : (i % 2 === 0 ? '#A3E635' : '#22C55E'),
+                    life: 1,
+                    decay: 1.6 + Math.random() * 0.8
+                });
+            }
+
+            // 飄字
+            const label = eatenCount === TARGET_GRAPES ? "完美達成！🎉" : `+1 幸運`;
+            floatingTexts.push({
+                x: g.x,
+                y: g.y - 16,
+                text: label,
+                life: 1
+            });
+
+            // 讓 AR 模式需要稍微閉嘴再張開，更有咀嚼感
+            if (playMode === 'AR') {
+                needsCloseMouth = true;
+                chewCooldown = 0.22;
+            }
+
+            if (eatenCount >= TARGET_GRAPES) {
+                setTimeout(triggerWin, 280);
+            }
+        }
+
+        function spawnWinConfetti() {
+            const w = gameContainer.clientWidth;
+            const colors = ['#4ADE80', '#A3E635', '#FDE047', '#F472B6', '#38BDF8', '#FFFFFF'];
+            for (let i = 0; i < 90; i++) {
+                confetti.push({
+                    x: Math.random() * w,
+                    y: -20 - Math.random() * 300,
+                    vx: (Math.random() - 0.5) * 90,
+                    vy: 120 + Math.random() * 180,
+                    size: 6 + Math.random() * 7,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    rot: Math.random() * Math.PI * 2,
+                    vrot: (Math.random() - 0.5) * 8
+                });
+            }
+        }
+
+        // ==========================================
+        // 7. 繪製函式
+        // ==========================================
+        function drawMirroredCamera(w, h) {
+            if (!webcamRunning || video.readyState < 2) {
+                // 漂亮深邃的午夜星空漸層背景
+                const grad = ctx.createLinearGradient(0, 0, 0, h);
+                grad.addColorStop(0, '#0f172a');
+                grad.addColorStop(0.55, '#0b192c');
+                grad.addColorStop(1, '#064e3b');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, w, h);
+
+                // 閃爍星光
+                const now = performance.now() * 0.001;
+                bgStars.forEach(s => {
+                    const twinkle = 0.5 + 0.5 * Math.sin(now * 2.5 + s.x * 20);
+                    ctx.beginPath();
+                    ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(255, 255, 255, ${s.alpha * twinkle})`;
+                    ctx.fill();
+                });
+                return;
+            }
+
+            // 計算 Cover 縮放比例（避免手機畫面變形）
+            const vw = video.videoWidth;
+            const vh = video.videoHeight;
+            const videoRatio = vw / vh;
+            const canvasRatio = w / h;
+            let drawW, drawH, offsetX, offsetY;
+
+            if (canvasRatio > videoRatio) {
+                drawW = w;
+                drawH = w / videoRatio;
+                offsetX = 0;
+                offsetY = (h - drawH) / 2;
+            } else {
+                drawH = h;
+                drawW = h * videoRatio;
+                offsetX = (w - drawW) / 2;
+                offsetY = 0;
+            }
+
+            // 儲存繪圖座標轉換參數，供人臉特徵點映射使用
+            window._videoTransform = { drawW, drawH, offsetX, offsetY };
+
+            ctx.save();
+            ctx.translate(w, 0);
+            ctx.scale(-1, 1); // 水平鏡像，像照鏡子
+            ctx.drawImage(video, offsetX, offsetY, drawW, drawH);
+            ctx.restore();
+
+            // 加上一層極淡的派對暗角濾鏡，讓葡萄更跳出
+            const vignette = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.25, w / 2, h / 2, Math.max(w, h) * 0.75);
+            vignette.addColorStop(0, 'rgba(0,0,0,0)');
+            vignette.addColorStop(1, 'rgba(9, 13, 26, 0.45)');
+            ctx.fillStyle = vignette;
+            ctx.fillRect(0, 0, w, h);
+        }
+
+        function drawGreenGrape(g) {
+            ctx.save();
+            ctx.translate(g.x, g.y);
+            ctx.rotate(g.rot);
+
+            // 發光光環
+            ctx.shadowColor = 'rgba(132, 204, 22, 0.65)';
+            ctx.shadowBlur = 16;
+
+            // 葡萄主體 (多層漸層更有晶瑩剔透感)
+            const grad = ctx.createRadialGradient(-g.r * 0.3, -g.r * 0.3, g.r * 0.1, 0, 0, g.r);
+            grad.addColorStop(0, '#ecfccb');
+            grad.addColorStop(0.35, '#a3e635');
+            grad.addColorStop(0.75, '#22c55e');
+            grad.addColorStop(1, '#14532d');
+
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, g.r * 0.92, g.r * 1.05, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.shadowBlur = 0;
+
+            // 高光反光
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+            ctx.beginPath();
+            ctx.ellipse(-g.r * 0.32, -g.r * 0.35, g.r * 0.22, g.r * 0.13, -0.6, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 小果蒂
+            ctx.strokeStyle = '#713f12';
+            ctx.lineWidth = 3;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(0, -g.r * 1.0);
+            ctx.lineTo(2, -g.r * 1.28);
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        // 繪製吃葡萄後臉頰變脹的可愛「松鼠臉」特效（已修正 DPR 座標與柔邊羽化）
+        function drawChubbyCheeks() {
+            if (playMode !== 'AR' || !faceDetected || cheekPuff <= 0.05) return;
+
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const ratio = Math.min(cheekPuff / TARGET_GRAPES, 1); // 0 ~ 1
+            // 控制適當的臉頰大小，避免蓋到眼睛或嘴巴
+            const baseR = Math.max(18, faceScale * 0.14);
+            const r = baseR * (0.8 + ratio * 0.45);
+            const bulgeScale = 1 + ratio * 0.28; // 柔和的局部膨脹放大
+
+            const cheeks = [
+                { x: leftCheek.x, y: leftCheek.y, dir: -1 },
+                { x: rightCheek.x, y: rightCheek.y, dir: 1 }
+            ];
+
+            cheeks.forEach((c) => {
+                // 1. 使用正確的 DPR 實體像素座標從 canvas 擷取臉頰局部並微微放大
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+                ctx.clip();
+
+                const sSize = (r * 2) / bulgeScale;
+                ctx.drawImage(
+                    canvas,
+                    (c.x - sSize / 2) * dpr,
+                    (c.y - sSize / 2) * dpr,
+                    sSize * dpr,
+                    sSize * dpr,
+                    c.x - r,
+                    c.y - r,
+                    r * 2,
+                    r * 2
+                );
+                ctx.restore();
+
+                // 2. 加上柔和的粉嫩腮紅，自然融入膚色
+                ctx.save();
+                const blushGrad = ctx.createRadialGradient(c.x, c.y, r * 0.05, c.x, c.y, r);
+                blushGrad.addColorStop(0, `rgba(251, 113, 133, ${0.14 + ratio * 0.26})`);
+                blushGrad.addColorStop(0.6, `rgba(253, 164, 175, ${0.06 + ratio * 0.14})`);
+                blushGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                ctx.fillStyle = blushGrad;
+                ctx.beginPath();
+                ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 3. 淡淡的漫畫感鼓起光澤弧線（吃 4 顆以上出現）
+                if (ratio > 0.3) {
+                    ctx.strokeStyle = `rgba(255, 255, 255, ${0.12 + ratio * 0.22})`;
+                    ctx.lineWidth = 1.8;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    const startAngle = c.dir === -1 ? Math.PI * 0.72 : -Math.PI * 0.28;
+                    const endAngle = c.dir === -1 ? Math.PI * 1.28 : Math.PI * 0.28;
+                    ctx.arc(c.x, c.y, r * 0.88, startAngle, endAngle);
+                    ctx.stroke();
+                }
+                ctx.restore();
+            });
+        }
+
+        // ==========================================
+        // 8. 偵測人臉與主遊戲迴圈
+        // ==========================================
+        function processFaceDetection(w, h) {
+            if (playMode !== 'AR' || !faceLandmarker || !webcamRunning || video.readyState < 2) return;
+
+            if (video.currentTime === lastVideoTime) return;
+            lastVideoTime = video.currentTime;
+
+            const results = faceLandmarker.detectForVideo(video, performance.now());
+            if (results.faceLandmarks && results.faceLandmarks.length > 0) {
+                faceDetected = true;
+                const lm = results.faceLandmarks[0];
+                const t = window._videoTransform || { drawW: w, drawH: h, offsetX: 0, offsetY: 0 };
+
+                // 特徵點：13 上唇內側, 14 下唇內側, 10 額頭頂, 152 下巴底
+                const upperLip = lm[13];
+                const lowerLip = lm[14];
+                const forehead = lm[10];
+                const chin = lm[152];
+                // 左右臉頰特徵點：205, 425（接近嘴角兩側鼓起的位置）
+                const lc = lm[205];
+                const rc = lm[425];
+
+                const rawMouthX = (upperLip.x + lowerLip.x) / 2;
+                const rawMouthY = (upperLip.y + lowerLip.y) / 2;
+
+                // 映射到鏡像後的 Canvas 座標
+                mouthX = w - (t.offsetX + rawMouthX * t.drawW);
+                mouthY = t.offsetY + rawMouthY * t.drawH;
+                leftCheek.x = w - (t.offsetX + lc.x * t.drawW);
+                leftCheek.y = t.offsetY + lc.y * t.drawH;
+                rightCheek.x = w - (t.offsetX + rc.x * t.drawW);
+                rightCheek.y = t.offsetY + rc.y * t.drawH;
+
+                const faceHeight = Math.hypot(chin.x - forehead.x, chin.y - forehead.y) || 0.25;
+                faceScale = faceHeight * t.drawH;
+                const lipGap = Math.hypot(lowerLip.x - upperLip.x, lowerLip.y - upperLip.y);
+                const ratio = lipGap / faceHeight;
+
+                mouthRadius = Math.max(36, Math.min(faceScale * 0.22, 72));
+
+                // 判定張嘴 / 閉嘴狀態（含防作弊重置）
+                if (ratio > MOUTH_OPEN_THRESHOLD) {
+                    isMouthOpen = true;
+                } else if (ratio < MOUTH_CLOSE_THRESHOLD) {
+                    isMouthOpen = false;
+                    needsCloseMouth = false;
+                }
+
+                if (needsCloseMouth) {
+                    mouthStatusDot.className = "w-2.5 h-2.5 rounded-full bg-amber-400";
+                    mouthStatusText.textContent = "閉嘴咀嚼一下～";
+                    mouthStatusText.className = "text-amber-200";
+                } else if (isMouthOpen) {
+                    mouthStatusDot.className = "w-2.5 h-2.5 rounded-full bg-lime-400 animate-ping";
+                    mouthStatusText.textContent = "張嘴中！快吃！";
+                    mouthStatusText.className = "text-lime-200";
+                } else {
+                    mouthStatusDot.className = "w-2.5 h-2.5 rounded-full bg-sky-300";
+                    mouthStatusText.textContent = "已偵測人臉，張嘴吃！";
+                    mouthStatusText.className = "text-sky-100";
+                }
+            } else {
+                faceDetected = false;
+                isMouthOpen = false;
+                mouthStatusDot.className = "w-2.5 h-2.5 rounded-full bg-rose-400";
+                mouthStatusText.textContent = "請將臉對準鏡頭";
+                mouthStatusText.className = "text-rose-200";
+            }
+        }
+
+        function drawMouthTarget() {
+            if (!faceDetected) return;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(mouthX, mouthY, mouthRadius, 0, Math.PI * 2);
+
+            if (isMouthOpen && !needsCloseMouth) {
+                ctx.strokeStyle = 'rgba(163, 230, 53, 0.9)';
+                ctx.lineWidth = 4;
+                ctx.fillStyle = 'rgba(74, 222, 128, 0.16)';
+                ctx.fill();
+            } else {
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+                ctx.lineWidth = 2.5;
+                ctx.setLineDash([6, 6]);
+            }
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        let lastFrameTime = performance.now();
+        function gameLoop(now) {
+            const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
+            lastFrameTime = now;
+
+            const w = gameContainer.clientWidth;
+            const h = gameContainer.clientHeight;
+
+            // 1. 畫鏡頭或星空背景
+            drawMirroredCamera(w, h);
+
+            if (gameState === 'PLAYING') {
+                elapsedSeconds = (now - startTime) / 1000;
+                timerTextEl.textContent = `${elapsedSeconds.toFixed(1)}s`;
+
+                if (chewCooldown > 0) chewCooldown -= dt;
+
+                // 2. AR 臉部偵測
+                if (playMode === 'AR') {
+                    processFaceDetection(w, h);
+                    // 平滑插值讓臉頰慢慢鼓起來（帶一點彈性視覺感）
+                    cheekPuff += (targetCheekPuff - cheekPuff) * Math.min(1, dt * 6);
+                    drawChubbyCheeks();
+                    drawMouthTarget();
+                }
+
+                // 3. 持續生成葡萄
+                spawnTimer -= dt;
+                if (spawnTimer <= 0 && grapes.length < 4) {
+                    spawnGrape();
+                    spawnTimer = 0.85 + Math.random() * 0.45;
+                }
+
+                // 4. 更新與繪製葡萄 + 碰撞檢查
+                for (let i = grapes.length - 1; i >= 0; i--) {
+                    const g = grapes[i];
+                    g.x += g.vx * dt;
+                    g.y += g.vy * dt;
+                    g.rot += g.vrot * dt;
+
+                    drawGreenGrape(g);
+
+                    // AR 模式張嘴吃判定
+                    if (playMode === 'AR' && faceDetected && isMouthOpen && !needsCloseMouth && chewCooldown <= 0) {
+                        const dist = Math.hypot(g.x - mouthX, g.y - mouthY);
+                        if (dist < mouthRadius + g.r * 0.75) {
+                            eatGrapeAt(i);
+                            continue;
+                        }
+                    }
+
+                    // 超出畫面邊界移除
+                    if (g.x < -80 || g.x > w + 80 || g.y < -80 || g.y > h + 80) {
+                        grapes.splice(i, 1);
+                    }
+                }
+            }
+
+            // 5. 更新爆汁粒子
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vy += 260 * dt; // 重力
+                p.life -= p.decay * dt;
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+                ctx.globalAlpha = Math.max(0, p.life);
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+
+            // 6. 更新飄字
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y -= 55 * dt;
+                ft.life -= 1.25 * dt;
+                if (ft.life <= 0) {
+                    floatingTexts.splice(i, 1);
+                    continue;
+                }
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, ft.life);
+                ctx.font = 'bold 20px "Noto Sans TC", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#fef08a';
+                ctx.shadowColor = 'rgba(0,0,0,0.6)';
+                ctx.shadowBlur = 8;
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            }
+
+            // 7. 過關紙花
+            if (gameState === 'WIN') {
+                for (let i = confetti.length - 1; i >= 0; i--) {
+                    const c = confetti[i];
+                    c.x += c.vx * dt;
+                    c.y += c.vy * dt;
+                    c.rot += c.vrot * dt;
+                    ctx.save();
+                    ctx.translate(c.x, c.y);
+                    ctx.rotate(c.rot);
+                    ctx.fillStyle = c.color;
+                    ctx.fillRect(-c.size / 2, -c.size / 3, c.size, c.size * 0.6);
+                    ctx.restore();
+                    if (c.y > h + 30) {
+                        c.y = -20;
+                        c.x = Math.random() * w;
+                    }
+                }
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // ==========================================
+        // 9. 事件綁定 (支援滑鼠與手機觸控)
+        // ==========================================
+        function handlePointerDown(clientX, clientY) {
+            if (gameState !== 'PLAYING' || playMode !== 'TOUCH') return;
+            const rect = canvas.getBoundingClientRect();
+            const px = clientX - rect.left;
+            const py = clientY - rect.top;
+
+            for (let i = grapes.length - 1; i >= 0; i--) {
+                const g = grapes[i];
+                if (Math.hypot(px - g.x, py - g.y) <= g.r * 1.45) {
+                    eatGrapeAt(i);
+                    break;
+                }
+            }
+        }
+
+        canvas.addEventListener('mousedown', (e) => handlePointerDown(e.clientX, e.clientY));
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) {
+                handlePointerDown(e.touches[0].clientX, e.touches[0].clientY);
+            }
+        }, { passive: true });
+
+        document.getElementById('startArBtn').addEventListener('click', startARGame);
+        document.getElementById('startTouchBtn').addEventListener('click', startTouchGame);
+        document.getElementById('fallbackToTouchBtn').addEventListener('click', startTouchGame);
+        document.getElementById('closeErrorBtn').addEventListener('click', () => {
+            errorModal.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+        });
+
+        document.getElementById('playAgainBtn').addEventListener('click', () => {
+            winScreen.classList.add('hidden');
+            hud.classList.remove('hidden');
+            bottomHint.classList.remove('hidden');
+            gameState = 'PLAYING';
+            resetGameData();
+        });
+
+        document.getElementById('backHomeBtn').addEventListener('click', () => {
+            winScreen.classList.add('hidden');
+            hud.classList.add('hidden');
+            bottomHint.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+            gameState = 'START';
+        });
+
+        document.getElementById('soundToggle').addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            document.getElementById('soundIcon').textContent = soundEnabled ? '🔊' : '🔇';
+        });
+
+        // 全螢幕切換功能 (支援跨瀏覽器與狀態同步)
+        function toggleFullscreen() {
+            const elem = document.documentElement;
+            const isFullscreen = document.fullscreenElement || document.webkitFullscreenElement;
+            if (!isFullscreen) {
+                if (elem.requestFullscreen) {
+                    elem.requestFullscreen().catch(() => {});
+                } else if (elem.webkitRequestFullscreen) {
+                    elem.webkitRequestFullscreen();
+                }
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen().catch(() => {});
+                } else if (document.webkitExitFullscreen) {
+                    document.webkitExitFullscreen();
+                }
+            }
+        }
+
+        function updateFullscreenIcons() {
+            const isFullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement);
+            const iconText = isFullscreen ? '🗗' : '⛶';
+            const fsIcon = document.getElementById('fullscreenIcon');
+            if (fsIcon) fsIcon.textContent = iconText;
+            document.querySelectorAll('.fullscreen-icon-sync').forEach(el => {
+                el.textContent = iconText;
+            });
+            // 切換全螢幕後重新調整 Canvas 尺寸
+            setTimeout(resizeCanvas, 100);
+        }
+
+        document.getElementById('fullscreenToggle').addEventListener('click', toggleFullscreen);
+        document.getElementById('startFullscreenBtn').addEventListener('click', toggleFullscreen);
+        document.addEventListener('fullscreenchange', updateFullscreenIcons);
+        document.addEventListener('webkitfullscreenchange', updateFullscreenIcons);
+
+        // 啟動應用程式
+        window.onload = function () {
+            initBgStars();
+            initProgressDots();
+            resizeCanvas();
+            lastFrameTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
